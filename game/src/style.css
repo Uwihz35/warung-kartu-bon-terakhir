@@ -105,3 +105,35 @@ button.big{font-size:20px;padding:12px 32px}
 .sheet button.card.rarity-sultan{background:linear-gradient(165deg,#fae8ff,#f0abfc)}
 
 .small .price{font-size:14px}.small .cname{line-height:1}
+
+/* v2: full-bleed dense board — the duel fills the frame, HUD stays thin,
+   depth numbers ride in the header so every screenshot carries them. */
+#app{padding:6px 8px}
+.brand{font-size:23px;line-height:1}
+.depth-strip{display:block;font-size:12.5px;color:#ffd166;font-weight:900;letter-spacing:.2px;margin-top:2px}
+.pill{font-size:13px;padding:4px 9px}
+main{grid-template-columns:1fr 308px;gap:8px;margin-top:5px}
+.table{padding:4px 12px}
+.card{width:136px;height:158px}
+.card.small{width:104px;height:130px}
+.art{font-size:34px}
+.customer{padding:4px 12px}
+.cust-icon{font-size:38px}
+.event-banner{margin-left:auto;max-width:300px;background:#1e3a8a;color:#dbeafe;border:2px solid #60a5fa;
+ border-radius:13px;padding:6px 10px;font-size:13px;line-height:1.3}
+.event-banner span{display:block;font-size:12px;opacity:.92}
+.panel{padding:6px 10px}
+.panel ul{font-size:11.5px;line-height:1.28}
+.run-stats b{color:#ffd166}
+.actions button{padding:8px 16px}
+.card{height:146px}.card.small{height:120px}
+.row-label{margin-top:10px;font-size:12.5px}
+.message{font-size:14px}
+.preview{padding:5px 10px;font-size:14px}
+.table:before{font-size:15px;letter-spacing:44px}
+.customer h2{font-size:19px}.customer p{margin:0 0 3px;font-size:14px}
+.card{gap:2px;overflow:hidden}
+.art{font-size:27px;margin-top:9px}.small .art{font-size:21px;margin-top:8px}
+.cname{font-size:14px}.small .cname{font-size:12px}
+.tag{font-size:9px;padding:1px 6px}
+.price{font-size:15px}

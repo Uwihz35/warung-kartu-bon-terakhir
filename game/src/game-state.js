@@ -1,6 +1,6 @@
 // Warung Kartu rules engine: seeded deck, rival AI intent, combo scoring,
 // the "bon dulu" (pay-later) gamble, draft picks and the final verdict.
-import { CARDS, CUSTOMERS, COMBOS, START_DECK, DRAFT_POOL, cardByName } from './cards-catalogue.js';
+import { CARDS, CUSTOMERS, COMBOS, START_DECK, DRAFT_POOL, NIGHT_EVENTS, rivalTierForRound, cardByName } from './cards-catalogue.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -20,9 +20,10 @@ export function newGame(seed = 20261218) {
     rng, seed, screen: 'title', round: 1, modal: 6, selected: new Set(), bonMode: false,
     deck: shuffle(rng, START_DECK.map(cardByName)), hand: [], discard: [],
     customers: shuffle(rng, CUSTOMERS).slice(0, ROUNDS), customer: null,
+    events: shuffle(rng, NIGHT_EVENTS), event: null, rivalTier: rivalTierForRound(1),
     rivalHand: [], rivalIntent: [], rivalScore: 0,
     cash: 20, rivalCash: 20, reputation: 3, piutang: [], log: [],
-    stats: { won: 0, lost: 0, combos: 0, bonPaid: 0, bonFailed: 0, drafted: [] },
+    stats: { won: 0, lost: 0, combos: 0, bonPaid: 0, bonFailed: 0, drafted: [], eventsSeen: [] },
     draftChoices: [], lastResult: null, message: '',
   };
   return state;
@@ -41,13 +42,19 @@ function rivalCooks(state) {
   const wants = state.customer.wants;
   const scored = state.rivalHand.map(c => ({ c, s: c.rasa + c.tags.filter(t => wants.includes(t)).length * 5 - c.cost }))
     .sort((a, b) => b.s - a.s);
-  state.rivalIntent = scored.slice(0, 3).map(x => x.c);
-  // The rival cooks fast and sloppy: its plated taste lands below the cards' face value.
-  state.rivalScore = Math.max(8, Math.round(scoreServe(state.rivalIntent, state.customer).rasa * 0.84) - 1);
+  state.rivalIntent = scored.slice(0, state.rivalTier.intentCards).map(x => x.c);
+  // Tier sets how close to face value the rival plates: sloppy stall early,
+  // near-perfect sultan late, plus tonight's event swing.
+  state.rivalScore = Math.max(8, Math.round(scoreServe(state.rivalIntent, state.customer).rasa * state.rivalTier.scoreFactor) - 1 + (state.event ? state.event.rival : 0));
 }
+export const effectiveBudget = state => Math.max(8, state.customer.budget + (state.event ? state.event.budget : 0));
+export const effectiveBonRisk = state => Math.min(80, Math.max(1, state.customer.bonRisk + (state.event ? state.event.bonRisk : 0)));
 export function startRound(state) {
   state.customer = state.customers[state.round - 1];
-  state.modal = 6; state.selected.clear(); state.bonMode = false; state.lastResult = null;
+  state.event = state.events[(state.round - 1) % state.events.length];
+  if (!state.stats.eventsSeen.includes(state.event.name)) state.stats.eventsSeen.push(state.event.name);
+  state.rivalTier = rivalTierForRound(state.round);
+  state.modal = Math.max(4, 6 + state.event.modal); state.selected.clear(); state.bonMode = false; state.lastResult = null;
   while (state.hand.length < 5) draw(state, 1);
   rivalCooks(state);
   resolveBon(state);
@@ -70,7 +77,7 @@ export function scoreServe(cards, customer) {
 export function preview(state) {
   const cards = [...state.selected].map(i => state.hand[i]).filter(Boolean);
   const s = scoreServe(cards, state.customer);
-  return { cards, ...s, beats: s.rasa > state.rivalScore, overBudget: s.price > state.customer.budget };
+  return { cards, ...s, beats: s.rasa > state.rivalScore, overBudget: s.price > effectiveBudget(state) };
 }
 function resolveBon(state) {
   for (const bon of state.piutang.filter(b => !b.resolved && b.dueRound <= state.round)) {
@@ -93,13 +100,13 @@ export function serve(state) {
     state.stats.won++; if (p.combo) state.stats.combos++;
     if (state.bonMode) {
       const amount = Math.round(p.price * 1.5);
-      state.piutang.push({ who: state.customer.name, amount, risk: state.customer.bonRisk,
+      state.piutang.push({ who: state.customer.name, amount, risk: effectiveBonRisk(state),
         dueRound: state.round + 1, resolved: false });
       state.reputation = Math.min(10, state.reputation + 1);
-      result = { win: true, title: 'BON DITERIMA!', detail: `${state.customer.name} makan dulu, bayar Rp${amount}rb besok (risiko gagal ${state.customer.bonRisk}%). Reputasi +1.` };
+      result = { win: true, title: 'BON DITERIMA!', detail: `${state.customer.name} makan dulu, bayar Rp${amount}rb besok (risiko gagal ${effectiveBonRisk(state)}%). Reputasi +1.` };
       state.log.unshift(`🧾 Bon baru: ${state.customer.name} Rp${amount}rb`);
     } else {
-      const paid = Math.min(p.price, state.customer.budget);
+      const paid = Math.min(p.price, effectiveBudget(state));
       const tip = p.matched === state.customer.wants.length && !p.overBudget ? 5 : 0;
       state.cash += paid + tip;
       if (p.overBudget) state.reputation = Math.max(0, state.reputation - 1);
@@ -110,7 +117,7 @@ export function serve(state) {
     }
   } else {
     state.stats.lost++;
-    const rivalPaid = Math.min(scoreServe(state.rivalIntent, state.customer).price, state.customer.budget);
+    const rivalPaid = Math.min(scoreServe(state.rivalIntent, state.customer).price, effectiveBudget(state));
     state.rivalCash += rivalPaid;
     result = { win: false, title: 'DIREBUT RIVAL!',
       detail: `Rasa ${p.rasa} kalah dari rival ${state.rivalScore}. ${state.customer.name} menyeberang, rival dapat Rp${rivalPaid}rb.` };
